@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: triomesh-android-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  engine-contract:
+    name: Validate native engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure native engine
+        run: cmake -S engine -B build/engine -DTRIOMESH_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build native engine
+        run: cmake --build build/engine --parallel 2
+      - name: Run native engine tests
+        run: ctest --test-dir build/engine --output-on-failure
+      - name: Validate project schema JSON
+        run: python -m json.tool engine/project-format.schema.json > /dev/null
+
+  android-build:
+    name: Native Android debug build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build Android debug application
+        run: gradle assembleDebug
