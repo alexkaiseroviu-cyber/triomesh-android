@@ -44,6 +44,7 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
     private var pendingTransform: Snapshot? = null
+    private var restoreFailed = false
 
     val engineAvailable: Boolean get() = engine != null
     val objectCount: Int get() = document.objects.size
@@ -189,14 +190,20 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
             )
             store.save(snapshot)
             document = snapshot
+            restoreFailed = false
             status = "Saved"
         } catch (error: IOException) {
             status = "Save failed: ${error.message}"
         }
     }
 
-    override fun close() {
+    fun saveForLifecycle() {
+        if (restoreFailed) return
         saveNow()
+    }
+
+    override fun close() {
+        saveForLifecycle()
         engine?.close()
         engine = null
     }
@@ -205,20 +212,23 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
         val loaded = try {
             store?.load()
         } catch (error: ProjectFormatException) {
+            restoreFailed = true
             status = "Saved project could not be read: ${error.message}"
             null
         } catch (error: IOException) {
+            restoreFailed = true
             status = "Saved project could not be read: ${error.message}"
             null
         }
 
-        if (loaded != null && loaded.objects.isNotEmpty()) {
+        if (loaded != null) {
             document = loaded
-            selectedId = loaded.selectedObjectId ?: loaded.objects.first().id
+            selectedId = loaded.selectedObjectId ?: loaded.objects.firstOrNull()?.id
             syncEngine()
             status = "Restored ${loaded.objects.size} object(s)"
             return
         }
+        if (restoreFailed) return
         seedDefaultScene()
     }
 

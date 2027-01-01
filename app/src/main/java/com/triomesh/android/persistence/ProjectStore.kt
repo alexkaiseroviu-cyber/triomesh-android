@@ -21,7 +21,7 @@ class ProjectStore(private val directory: File) {
     fun load(): SceneDocument? {
         if (!projectFile.isFile) return null
         val raw = projectFile.readText()
-        if (raw.isBlank()) return null
+        if (raw.isBlank()) throw ProjectFormatException("Project file is empty")
         return ProjectCodec.decode(raw)
     }
 

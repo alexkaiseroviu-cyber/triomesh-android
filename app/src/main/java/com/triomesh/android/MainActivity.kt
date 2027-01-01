@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        studio.saveNow()
+        studio.saveForLifecycle()
     }
 
     override fun onDestroy() {
