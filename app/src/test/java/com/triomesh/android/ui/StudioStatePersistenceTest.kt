@@ -1,5 +1,6 @@
 package com.triomesh.android.ui
 
+import com.triomesh.android.engine.TriomeshEngine
 import com.triomesh.android.model.SceneDocument
 import com.triomesh.android.persistence.ProjectStore
 import java.io.File
@@ -53,6 +54,22 @@ class StudioStatePersistenceTest {
         studio.close()
 
         assertEquals(original, file.readText())
+    }
+
+    @Test
+    fun `explicit save can replace an unsupported save after an edit`() {
+        val store = ProjectStore(temporaryFolder.newFolder())
+        val original = """
+            {"format":"triomesh-project","version":99,"metadata":{"name":"Future"},"scene":{"objects":[]}}
+        """.trimIndent()
+        File(store.path).writeText(original)
+        val studio = createStudioState(store)
+
+        studio.addPrimitive(TriomeshEngine.PrimitiveKind.BOX)
+        studio.saveNow()
+
+        assertEquals(1, store.load()?.objects?.size)
+        studio.close()
     }
 
     private fun createStudioState(store: ProjectStore): StudioState {
