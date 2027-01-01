@@ -6,7 +6,8 @@ on:
   pull_request:
     branches: [main]
 
-permissions: write-all
+permissions:
+  contents: read
 
 concurrency:
   group: triomesh-android-ci-${{ github.ref }}
@@ -28,8 +29,9 @@ jobs:
         run: python -m json.tool engine/project-format.schema.json > /dev/null
 
   android-build:
-    name: Native Android debug build
+    name: Native Android debug build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Set up JDK 17
@@ -45,3 +47,12 @@ jobs:
           gradle-version: "8.13"
       - name: Build Android debug application
         run: gradle assembleDebug
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: triomesh-android-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
