@@ -151,6 +151,7 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
     }
 
     fun undo() {
+        commitTransform()
         val snapshot = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(Snapshot(document.objects, selectedId))
         restoreSnapshot(snapshot)
@@ -158,6 +159,7 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
     }
 
     fun redo() {
+        commitTransform()
         val snapshot = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(Snapshot(document.objects, selectedId))
         restoreSnapshot(snapshot)
@@ -251,6 +253,7 @@ class StudioState private constructor(private val store: ProjectStore?) : AutoCl
     }
 
     private fun commit(next: List<SceneObject>, nextSelection: String?) {
+        commitTransform()
         pushUndo(Snapshot(document.objects, selectedId))
         document = document.copy(
             objects = next,

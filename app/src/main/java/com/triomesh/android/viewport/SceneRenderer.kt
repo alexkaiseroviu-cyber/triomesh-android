@@ -229,6 +229,10 @@ class SceneRenderer(private val engineProvider: () -> TriomeshEngine?) :
         meshes[kind]?.let { return it }
         val buffers = engine.primitiveBuffers(kind) ?: return null
         if (buffers.vertexCount == 0 || buffers.indexCount == 0) return null
+        if (buffers.vertexCount > 0xFFFF || buffers.indices.any { it < 0 || it > 0xFFFF }) {
+            Log.e(TAG, "Mesh ${kind.name} exceeds GL_UNSIGNED_SHORT index range")
+            return null
+        }
 
         val vertices = ByteBuffer
             .allocateDirect(buffers.interleavedVertices.size * Float.SIZE_BYTES)
@@ -281,8 +285,18 @@ class SceneRenderer(private val engineProvider: () -> TriomeshEngine?) :
         """.trimIndent()
 
         val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, vertexSource)
+        if (vertexShader == 0) return 0
         val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSource)
+        if (fragmentShader == 0) {
+            GLES20.glDeleteShader(vertexShader)
+            return 0
+        }
         val handle = GLES20.glCreateProgram()
+        if (handle == 0) {
+            GLES20.glDeleteShader(vertexShader)
+            GLES20.glDeleteShader(fragmentShader)
+            return 0
+        }
         GLES20.glAttachShader(handle, vertexShader)
         GLES20.glAttachShader(handle, fragmentShader)
         GLES20.glLinkProgram(handle)
@@ -293,18 +307,23 @@ class SceneRenderer(private val engineProvider: () -> TriomeshEngine?) :
         GLES20.glGetProgramiv(handle, GLES20.GL_LINK_STATUS, status, 0)
         if (status[0] == 0) {
             Log.e(TAG, "Program link failed: ${GLES20.glGetProgramInfoLog(handle)}")
+            GLES20.glDeleteProgram(handle)
+            return 0
         }
         return handle
     }
 
     private fun compileShader(type: Int, source: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
         GLES20.glShaderSource(shader, source)
         GLES20.glCompileShader(shader)
         val status = IntArray(1)
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
         if (status[0] == 0) {
             Log.e(TAG, "Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
+            GLES20.glDeleteShader(shader)
+            return 0
         }
         return shader
     }

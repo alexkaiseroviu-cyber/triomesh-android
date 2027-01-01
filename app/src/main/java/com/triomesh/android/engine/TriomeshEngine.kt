@@ -14,12 +14,13 @@ package com.triomesh.android.engine
  */
 class TriomeshEngine private constructor(private var handle: Long) : AutoCloseable {
 
+    private val handleLock = Any()
+
     /** Returns the mesh metadata the engine reports for [objectId], or null. */
-    fun meshInfo(objectId: Long): MeshInfo? {
-        if (handle == 0L) return null
-        val values = nativeMeshInfo(handle, objectId) ?: return null
-        if (values.size < 4) return null
-        return MeshInfo(
+    fun meshInfo(objectId: Long): MeshInfo? = withHandle { h ->
+        val values = nativeMeshInfo(h, objectId) ?: return@withHandle null
+        if (values.size < 4) return@withHandle null
+        MeshInfo(
             objectId = values[0],
             primitiveCode = values[1].toInt(),
             vertexCount = values[2].toInt(),
@@ -34,29 +35,32 @@ class TriomeshEngine private constructor(private var handle: Long) : AutoCloseab
     fun primitiveBuffers(kind: PrimitiveKind): MeshBuffers? =
         readBuffers { h -> nativePrimitiveBuffers(h, kind.code) }
 
-    private inline fun readBuffers(read: (Long) -> Array<Any>?): MeshBuffers? {
-        if (handle == 0L) return null
-        val arrays = read(handle) ?: return null
-        if (arrays.size < 2) return null
-        val vertices = arrays[0] as? FloatArray ?: return null
-        val indices = arrays[1] as? IntArray ?: return null
-        return MeshBuffers(vertices, indices)
+    private inline fun <T> withHandle(block: (Long) -> T?): T? = synchronized(handleLock) {
+        if (handle == 0L) null else block(handle)
     }
 
-    fun addPrimitive(kind: PrimitiveKind, name: String): Long {
-        if (handle == 0L) return NO_OBJECT
-        return nativeAddPrimitive(handle, kind.code, name)
+    private inline fun readBuffers(read: (Long) -> Array<Any>?): MeshBuffers? = withHandle { h ->
+        val arrays = read(h) ?: return@withHandle null
+        if (arrays.size < 2) return@withHandle null
+        val vertices = arrays[0] as? FloatArray ?: return@withHandle null
+        val indices = arrays[1] as? IntArray ?: return@withHandle null
+        MeshBuffers(vertices, indices)
     }
+
+    fun addPrimitive(kind: PrimitiveKind, name: String): Long =
+        withHandle { h -> nativeAddPrimitive(h, kind.code, name) } ?: NO_OBJECT
 
     fun removeObject(objectId: Long): Boolean =
-        handle != 0L && nativeRemoveObject(handle, objectId)
+        withHandle { h -> nativeRemoveObject(h, objectId) } ?: false
 
-    fun objectCount(): Long = if (handle == 0L) 0L else nativeObjectCount(handle)
+    fun objectCount(): Long = withHandle { h -> nativeObjectCount(h) } ?: 0L
 
     override fun close() {
-        val current = handle
-        handle = 0L
-        if (current != 0L) nativeDestroy(current)
+        synchronized(handleLock) {
+            val current = handle
+            handle = 0L
+            if (current != 0L) nativeDestroy(current)
+        }
     }
 
     data class MeshInfo(

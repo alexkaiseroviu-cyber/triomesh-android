@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "triomesh/engine.h"
@@ -8,9 +9,12 @@
 namespace {
 
 // Interleaved render vertex: position (3 floats) + normal (3 floats).
-constexpr jint kFloatsPerVertex = 6;
+constexpr size_t kFloatsPerVertex = 6;
 
 triomesh_engine_handle *as_engine(jlong handle) {
+    if (handle == 0) {
+        return nullptr;
+    }
     return reinterpret_cast<triomesh_engine_handle *>(static_cast<intptr_t>(handle));
 }
 
@@ -19,12 +23,20 @@ jlong as_handle(triomesh_engine_handle *engine) {
 }
 
 jfloatArray copy_vertices(JNIEnv *env, const triomesh_vertex *vertices, uint32_t vertex_count) {
-    const jsize size = static_cast<jsize>(vertex_count * kFloatsPerVertex);
-    jfloatArray out = env->NewFloatArray(size);
-    if (out == nullptr) {
+    if (vertices == nullptr || vertex_count == 0) {
         return nullptr;
     }
-    std::vector<jfloat> flat(static_cast<size_t>(size));
+    const size_t max_elements = static_cast<size_t>(std::numeric_limits<jsize>::max());
+    if (static_cast<size_t>(vertex_count) > max_elements / kFloatsPerVertex) {
+        return nullptr;
+    }
+    const size_t total_floats = static_cast<size_t>(vertex_count) * kFloatsPerVertex;
+    const jsize size = static_cast<jsize>(total_floats);
+    jfloatArray out = env->NewFloatArray(size);
+    if (out == nullptr || env->ExceptionCheck()) {
+        return nullptr;
+    }
+    std::vector<jfloat> flat(total_floats);
     for (uint32_t i = 0; i < vertex_count; ++i) {
         const size_t base = static_cast<size_t>(i) * kFloatsPerVertex;
         flat[base + 0] = vertices[i].x;
@@ -39,9 +51,16 @@ jfloatArray copy_vertices(JNIEnv *env, const triomesh_vertex *vertices, uint32_t
 }
 
 jintArray copy_indices(JNIEnv *env, const uint32_t *indices, uint32_t index_count) {
+    if (indices == nullptr || index_count == 0) {
+        return nullptr;
+    }
+    const size_t max_elements = static_cast<size_t>(std::numeric_limits<jsize>::max());
+    if (static_cast<size_t>(index_count) > max_elements) {
+        return nullptr;
+    }
     const jsize size = static_cast<jsize>(index_count);
     jintArray out = env->NewIntArray(size);
-    if (out == nullptr) {
+    if (out == nullptr || env->ExceptionCheck()) {
         return nullptr;
     }
     std::vector<jint> flat(static_cast<size_t>(size));
@@ -56,10 +75,14 @@ jintArray copy_indices(JNIEnv *env, const uint32_t *indices, uint32_t index_coun
 // buffers exactly once, per the engine contract.
 jobjectArray snapshot_to_arrays(JNIEnv *env, triomesh_mesh_buffers &buffers) {
     jfloatArray vertices = copy_vertices(env, buffers.vertices, buffers.vertex_count);
-    jintArray indices = copy_indices(env, buffers.indices, buffers.index_count);
+    jintArray indices = vertices != nullptr
+                            ? copy_indices(env, buffers.indices, buffers.index_count)
+                            : nullptr;
     triomesh_engine_release_mesh_buffers(&buffers);
 
     if (vertices == nullptr || indices == nullptr) {
+        if (vertices != nullptr) env->DeleteLocalRef(vertices);
+        if (indices != nullptr) env->DeleteLocalRef(indices);
         return nullptr;
     }
 

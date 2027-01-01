@@ -31,7 +31,17 @@ class ProjectStore(private val directory: File) {
             throw IOException("Could not create project directory ${directory.absolutePath}")
         }
         val temporary = File(directory, "$FILE_NAME.tmp")
-        temporary.writeText(ProjectCodec.encode(document))
+        try {
+            val bytes = ProjectCodec.encode(document).toByteArray(Charsets.UTF_8)
+            temporary.outputStream().use { out ->
+                out.write(bytes)
+                out.flush()
+                out.fd.sync()
+            }
+        } catch (error: IOException) {
+            temporary.delete()
+            throw error
+        }
         if (!temporary.renameTo(projectFile)) {
             // POSIX rename on app-private storage atomically replaces an existing file.
             // The backup path is only used when the platform refuses replacement.

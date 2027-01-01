@@ -56,7 +56,11 @@ object ProjectCodec {
                 "Unsupported project format \"$format\"; expected \"${SceneDocument.FORMAT}\""
             )
         }
-        val version = root.optInt("version", -1)
+        val rawVersion = root.opt("version")
+        if (rawVersion !is Int && rawVersion !is Long) {
+            throw ProjectFormatException("Unsupported project version $rawVersion")
+        }
+        val version = (rawVersion as Number).toInt()
         if (version != SceneDocument.VERSION) {
             throw ProjectFormatException("Unsupported project version $version")
         }

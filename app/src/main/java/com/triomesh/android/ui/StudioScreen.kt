@@ -27,6 +27,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.triomesh.android.engine.TriomeshEngine
 import com.triomesh.android.viewport.SceneRenderer
 import kotlin.math.sqrt
@@ -95,11 +99,35 @@ private fun EngineUnavailableBanner() {
 
 @Composable
 private fun Viewport(renderer: SceneRenderer, studio: StudioState, modifier: Modifier) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val surfaceHolder = remember { arrayOfNulls<ViewportSurface>(1) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> surfaceHolder[0]?.onResume()
+                Lifecycle.Event.ON_PAUSE -> surfaceHolder[0]?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            surfaceHolder[0]?.onPause()
+            surfaceHolder[0] = null
+        }
+    }
+
     Box(modifier.background(Panel, RoundedCornerShape(18.dp))) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context: Context ->
-                ViewportSurface(context, renderer) { objectId -> studio.select(objectId) }
+                ViewportSurface(context, renderer) { objectId -> studio.select(objectId) }.also {
+                    surfaceHolder[0] = it
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        it.onResume()
+                    }
+                }
             }
         )
         Text(
@@ -311,7 +339,16 @@ private class ViewportSurface(
                 lastDistance = 0f
             }
 
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount == 2) {
+                    val remaining = if (event.actionIndex == 0) 1 else 0
+                    lastX = event.getX(remaining)
+                    lastY = event.getY(remaining)
+                }
+                lastDistance = 0f
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
                 lastDistance = 0f
             }
         }
