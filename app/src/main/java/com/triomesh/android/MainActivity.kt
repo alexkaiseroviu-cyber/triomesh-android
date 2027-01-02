@@ -71,6 +71,19 @@ private fun AndroidStudioRoot() {
             Box(Modifier.weight(1f).fillMaxWidth().background(Panel, RoundedCornerShape(16.dp))) {
                 AndroidView(modifier = Modifier.fillMaxSize(), factory = { context -> InteractiveGLView(context, renderer) })
                 Text("DRAG TO ORBIT  ·  PINCH TO ZOOM", Modifier.align(Alignment.BottomCenter).padding(12.dp), color = Muted, fontSize = 9.sp)
+                NotchPill("${objectCount.intValue} / 12 CUBES", Modifier.align(Alignment.TopCenter))
+                EdgeDock(
+                    items = listOf(
+                        DockItem("Dock: add cube", DockGlyph.Add, enabled = objectCount.intValue < 12) {
+                            renderer.addCube()
+                            objectCount.intValue = renderer.objectCount
+                        },
+                        DockItem("Dock: zoom in", DockGlyph.ZoomIn) { renderer.zoom(-0.8f) },
+                        DockItem("Dock: zoom out", DockGlyph.ZoomOut) { renderer.zoom(0.8f) },
+                        DockItem("Dock: reset view", DockGlyph.Reset) { renderer.reset() }
+                    ),
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { renderer.addCube(); objectCount.intValue = renderer.objectCount }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("＋  Add Cube") }
